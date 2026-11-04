@@ -1384,7 +1384,7 @@ func save_settings() -> void:
 
 	ProjectSettings.set_setting(
 		"rendering/anti_aliasing/quality/msaa_2d",
-		MSAA_SAMPLE_COUNTS[clampi(msaa_2d, 0, MSAA_SAMPLE_COUNTS.size() - 1)]
+		0 if _is_compatibility_renderer() else MSAA_SAMPLE_COUNTS[clampi(msaa_2d, 0, MSAA_SAMPLE_COUNTS.size() - 1)]
 	)
 	ProjectSettings.set_setting(
 		"rendering/2d/snap/snap_2d_transforms_to_pixel",
@@ -1618,8 +1618,8 @@ func _add_language_option() -> void:
 	language_button = null
 	if localization_manager == null:
 		return
-	if !localization_manager.has_method("get_supported_languages") or !localization_manager.has_method("change_language"):
-		push_warning("LocalizationManager must implement get_supported_languages() and change_language(code).")
+	if !localization_manager.has_method("get_supported_languages") or !localization_manager.has_method("get_current_language") or !localization_manager.has_method("change_language"):
+		push_warning("LocalizationManager must implement get_supported_languages(), get_current_language(), and change_language(code).")
 		return
 	var languages: Variant = localization_manager.call("get_supported_languages")
 	var entries: Array[Dictionary] = []
