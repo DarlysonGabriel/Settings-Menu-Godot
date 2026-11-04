@@ -16,12 +16,13 @@ static var instance = null
 @export_range(0.50, 1.50, 0.01) var ui_scale: float = 1.0
 @export var panel_color: Color = Color(0.12, 0.11, 0.16, 0.96)
 
-# Kept exposed for project-level theming. The current runtime UI does not use
-# these two values yet, so changing them has no visible effect at the moment.
-
 @export var sidebar_color: Color = Color(0.08, 0.075, 0.11, 1.0)
 @export var accent_color: Color = Color(0.48, 0.28, 1.0, 1.0)
 @export var animation_time: float = 0.22
+
+@export_group("Localization")
+@export var localization_manager_path: NodePath = NodePath("/root/LocalizationManager")
+@export var default_language: String = "en"
 
 @export_group("Controls")
 @export var action_names: Array[String] = [
@@ -74,7 +75,10 @@ const MSAA_SAMPLE_COUNTS: Array[int] = [0, 2, 4, 8]
 
 var root_panel: Panel
 var sidebar: VBoxContainer
+var sidebar_panel: Panel
 var content: VBoxContainer
+var language_button: OptionButton
+var localization_manager: Node
 var scroll_container: ScrollContainer
 
 var master_slider: HSlider
@@ -140,6 +144,7 @@ func _ready() -> void:
 	create_default_input_actions()
 	set_graphics_to_inspector_defaults()
 	build_ui()
+	localization_manager = get_node_or_null(localization_manager_path)
 	load_settings()
 	# Rebuild the visible page so the controls reflect saved values.
 
@@ -263,12 +268,18 @@ func build_ui() -> void:
 
 	margin.add_child(main)
 
-	sidebar = VBoxContainer.new()
+	sidebar_panel = Panel.new()
+	sidebar_panel.custom_minimum_size.x = 80.0
+	var sidebar_style := StyleBoxFlat.new()
+	sidebar_style.bg_color = sidebar_color
+	sidebar_panel.add_theme_stylebox_override("panel", sidebar_style)
+	main.add_child(sidebar_panel)
 
+	sidebar = VBoxContainer.new()
 	sidebar.custom_minimum_size.x = 80.0
 	sidebar.add_theme_constant_override("separation", 3)
-
-	main.add_child(sidebar)
+	sidebar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sidebar_panel.add_child(sidebar)
 
 	scroll_container = ScrollContainer.new()
 
@@ -320,6 +331,9 @@ func _update_panel_layout() -> void:
 
 func build_sidebar() -> void:
 	clear_container(sidebar)
+	var side_style := StyleBoxFlat.new()
+	side_style.bg_color = sidebar_color
+	sidebar_panel.add_theme_stylebox_override("panel", side_style)
 
 	var title: Label = Label.new()
 
@@ -345,6 +359,7 @@ func build_sidebar() -> void:
 	close_btn.text = "Close"
 	close_btn.custom_minimum_size.y = 20
 	close_btn.add_theme_font_size_override("font_size", 10)
+	_style_accent_control(close_btn)
 
 	close_btn.pressed.connect(close_settings)
 
@@ -357,6 +372,7 @@ func create_sidebar_button(text: String, callback: Callable) -> void:
 	btn.text = text
 	btn.custom_minimum_size.y = 20
 	btn.add_theme_font_size_override("font_size", 10)
+	_style_accent_control(btn)
 
 	btn.pressed.connect(callback)
 
@@ -375,6 +391,8 @@ func show_general_page() -> void:
 	clear_container(content)
 
 	content.add_child(create_title("General"))
+
+	_add_language_option()
 
 	# --------------------------------------------------------
 	# GRAPHICS
@@ -410,13 +428,13 @@ func show_general_page() -> void:
 	content.add_child(window_mode_row)
 
 	# Anti-Aliasing
-	var aa_row: HBoxContainer = create_option_row(
-		"Anti-Aliasing",
-		["Disabled", "2x MSAA", "4x MSAA", "8x MSAA"]
-	)
+	var aa_options: Array[String] = _get_anti_aliasing_options()
+	var aa_row: HBoxContainer = create_option_row("Anti-Aliasing", aa_options)
 	var aa_button: OptionButton = aa_row.get_node("OptionButton")
 	aa_button.select(get_msaa_index())
-	aa_button.item_selected.connect(_on_msaa_selected)
+	aa_button.disabled = _is_compatibility_renderer()
+	if !_is_compatibility_renderer():
+		aa_button.item_selected.connect(_on_msaa_selected)
 	content.add_child(aa_row)
 
 	# Texture Filtering
@@ -546,7 +564,19 @@ func _on_window_mode_selected(index: int) -> void:
 	pending_window_mode = clampi(index, 0, 3)
 
 
+func _is_compatibility_renderer() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+func _get_anti_aliasing_options() -> Array[String]:
+	if _is_compatibility_renderer():
+		return ["Unavailable (Compatibility)"]
+	return ["Disabled", "2x MSAA", "4x MSAA", "8x MSAA"]
+
+
 func get_msaa_index() -> int:
+	if _is_compatibility_renderer():
+		return 0
 	return clampi(msaa_2d, 0, 3)
 
 
@@ -686,16 +716,10 @@ func apply_msaa() -> void:
 	var viewport: Viewport = get_viewport()
 	var value: int = clampi(msaa_2d, 0, 3)
 
-	# In Compatibility mode, use FXAA instead of viewport MSAA.
-	# This keeps the anti-aliasing option functional in this renderer.
-
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		viewport.screen_space_aa = (
-			Viewport.SCREEN_SPACE_AA_DISABLED
-			if value == 0
-			else Viewport.SCREEN_SPACE_AA_FXAA
-		)
+	# GL Compatibility does not support 2D MSAA in this settings menu.
+	if _is_compatibility_renderer():
 		viewport.msaa_2d = Viewport.MSAA_DISABLED
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		return
 
 	match value:
@@ -709,7 +733,6 @@ func apply_msaa() -> void:
 			viewport.msaa_2d = Viewport.MSAA_8X
 
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-
 
 func apply_pixel_snap() -> void:
 	RenderingServer.viewport_set_snap_2d_transforms_to_pixel(
@@ -1344,6 +1367,10 @@ func save_settings() -> void:
 
 	config.load(SAVE_PATH)
 
+	# General settings
+	if localization_manager != null:
+		config.set_value("general", "language", _get_current_language())
+
 	# Graphics settings
 
 	config.set_value("graphics", "vsync", vsync_mode)
@@ -1529,20 +1556,10 @@ func load_settings() -> void:
 	# Language
 	# -------------------------
 
-	var loc_mgr: Node = get_node_or_null(
-		"/root/LocalizationManager"
-	)
-
-	if loc_mgr != null and loc_mgr.has_method("change_language"):
-		var saved_lang: String = String(
-			config.get_value(
-				"general",
-				"language",
-				"en"
-			)
-		)
-
-		loc_mgr.change_language(saved_lang)
+	var saved_language: String = default_language
+	if err == OK:
+		saved_language = str(config.get_value("general", "language", default_language))
+	_apply_language(saved_language)
 
 	# -------------------------
 	# Control bindings
@@ -1596,6 +1613,75 @@ func load_settings() -> void:
 # ============================================================
 # HELPERS
 # ============================================================
+
+func _add_language_option() -> void:
+	language_button = null
+	if localization_manager == null:
+		return
+	if !localization_manager.has_method("get_supported_languages") or !localization_manager.has_method("change_language"):
+		push_warning("LocalizationManager must implement get_supported_languages() and change_language(code).")
+		return
+	var languages: Variant = localization_manager.call("get_supported_languages")
+	var entries: Array[Dictionary] = []
+	if languages is Dictionary:
+		for code in languages:
+			entries.append({"code": str(code), "label": str(languages[code])})
+	elif languages is Array:
+		for code_variant in languages:
+			var code := str(code_variant)
+			entries.append({"code": code, "label": code})
+	if entries.is_empty():
+		return
+	var row := create_option_row("Language", [])
+	language_button = row.get_node("OptionButton")
+	language_button.clear()
+	var selected := 0
+	var current := _get_current_language()
+	for i in entries.size():
+		language_button.add_item(entries[i]["label"])
+		language_button.set_item_metadata(i, entries[i]["code"])
+		if entries[i]["code"] == current:
+			selected = i
+	language_button.select(selected)
+	language_button.item_selected.connect(_on_language_selected)
+	content.add_child(row)
+
+
+func _get_current_language() -> String:
+	if localization_manager != null and localization_manager.has_method("get_current_language"):
+		return str(localization_manager.call("get_current_language"))
+	return default_language
+
+
+func _apply_language(code: String) -> void:
+	if localization_manager != null and localization_manager.has_method("change_language"):
+		localization_manager.call("change_language", code)
+
+
+func _on_language_selected(index: int) -> void:
+	if language_button == null or localization_manager == null:
+		return
+	_apply_language(str(language_button.get_item_metadata(index)))
+	save_settings()
+
+
+func _style_accent_control(control: Control) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = accent_color.darkened(0.28)
+	normal.set_corner_radius_all(3)
+	var hover := StyleBoxFlat.new()
+	hover.bg_color = accent_color.darkened(0.12)
+	hover.set_corner_radius_all(3)
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = accent_color
+	pressed.set_corner_radius_all(3)
+	control.add_theme_stylebox_override("normal", normal)
+	control.add_theme_stylebox_override("hover", hover)
+	control.add_theme_stylebox_override("pressed", pressed)
+	control.add_theme_color_override("font_color", Color.WHITE)
+	control.add_theme_color_override("font_hover_color", Color.WHITE)
+	control.add_theme_color_override("font_pressed_color", Color.WHITE)
+
 
 func create_title(text: String) -> Label:
 
