@@ -40,13 +40,13 @@ This repository is a prototype rather than a packaged Godot Asset Library plugin
 
 - V-Sync: disabled, enabled, or adaptive.
 - Window mode: windowed, borderless windowed, fullscreen, and borderless fullscreen.
-- 2D anti-aliasing selection.
+- 2D MSAA selection on renderers that support it.
 - Texture filtering: nearest or linear.
 - Optional pixel snapping control.
 - FPS limit presets: 30, 60, 120, 144, 240, or unlimited.
 - Inspector-configurable defaults and a graphics reset option.
 
-**Renderer note:** the project is configured to use Godot's GL Compatibility renderer. In that renderer, the anti-aliasing selector enables or disables FXAA; the 2x, 4x, and 8x MSAA levels are used by renderers that support 2D MSAA.
+**Renderer note:** the demo project uses Godot's GL Compatibility renderer, which does not support the 2D MSAA setting exposed here. The anti-aliasing control is therefore shown as unavailable and disabled in Compatibility mode. On renderers that support 2D MSAA, the menu exposes Disabled, 2x, 4x, and 8x. This setting controls 2D MSAA only; it does not configure 3D MSAA or FXAA.
 
 ### Audio
 
@@ -73,7 +73,8 @@ The game itself must use the same InputMap action names configured in the menu. 
 - Settings are saved locally through Godot's `ConfigFile` API.
 - Save location: `user://settings.cfg`.
 - The panel, sidebar, pages, and controls are created by the script at runtime.
-- Panel width, UI scale, colors, animation duration, and other defaults are exposed in the Inspector.
+- Panel width, UI scale, sidebar/accent colors, animation duration, localization manager path, and other defaults are exposed in the Inspector.
+- Sidebar and navigation-button colors are applied at runtime from `sidebar_color` and `accent_color`.
 - The menu can open through a configured key or an optional button reference.
 
 ## Getting started
@@ -96,6 +97,7 @@ The included scene is a demonstration of the settings script, not a complete gam
 5. Optionally assign a `Button` to `open_button`. Pressing it will call `open_settings()`.
 6. Ensure the configured audio buses exist in the project's Audio Bus Layout.
 7. Set the control action names to the same actions used by your game.
+8. If you use localization, add an autoload named `LocalizationManager` (or set `localization_manager_path` to its node path).
 
 The script creates its panel and page controls in `_ready()`; you do not need to recreate the menu's internal UI nodes manually.
 
@@ -141,11 +143,26 @@ Create the missing buses in your project's Audio Bus Layout, or change `master_b
 
 > The directory is currently named `cenes/`. The README preserves that exact path so the documented file locations match the repository.
 
+## Localization integration
+
+The menu can connect to a project-provided localization autoload. It does not ship translation catalogs or a localization manager; the target game remains responsible for translating its own interface and registering supported locales.
+
+Set `localization_manager_path` to the autoload node (default: `/root/LocalizationManager`). The node must implement this interface:
+
+| Method | Expected result |
+|---|---|
+| `get_supported_languages()` | An `Array` of locale codes (for example, `["en", "pt_BR"]`) or a `Dictionary` mapping locale codes to display labels. |
+| `get_current_language()` | The currently active locale code as a `String`. |
+| `change_language(code: String)` | Applies the requested locale in the game. |
+
+When the manager is present and implements the interface, the General page displays a language selector. Selecting a locale calls `change_language(code)` and saves the active locale in `user://settings.cfg` under `[general]`. The saved locale is applied when the settings script loads.
+
+If no compatible manager is present, the language selector is omitted and the rest of the settings menu continues to work. The menu's own labels remain English; the manager is responsible for translating the host game's text and any menu strings you choose to localize.
+
 ## Current limitations and development notes
 
-- The menu's visible interface is currently English-only.
-- The script checks for an optional autoload at `/root/LocalizationManager` and calls `change_language()` when available, but a complete language selector and language-setting save flow are not implemented in this menu yet.
-- The exported `sidebar_color` and `accent_color` properties are declared for theming, but the current script comments indicate they are not yet applied to the runtime UI.
+- The demo project uses GL Compatibility. 2D MSAA is unavailable with this renderer, so its anti-aliasing control is disabled and explicitly reports that limitation. Choose a renderer that supports 2D MSAA to use the 2x/4x/8x options.
+- Localization is an integration point, not a bundled translation system. No translation catalogs or `LocalizationManager` implementation are included.
 - Audio controls depend on the target project's bus names and layout.
 - The project has not been documented as a tested, drop-in plugin package. Verify behavior in your own project before shipping.
 
