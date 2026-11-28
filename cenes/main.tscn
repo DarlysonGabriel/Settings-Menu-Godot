@@ -14,13 +14,12 @@ shadow_offset = Vector2(5, 5)
 script = ExtResource("1_nol18")
 toggle_key = 0
 open_button = NodePath("../Button")
-panel_width = 450.0
-content_width_scale = 0.5
-ui_scale = 1.5
-default_vsync_mode = 0
-default_msaa_2d = 1
-default_texture_filter_nearest = true
-default_pixel_snap_enabled = true
+panel_width = 760.0
+ui_scale = 1.0
+default_vsync_mode = 1
+default_antialiasing = 0
+default_resolution_scale = 50.0
+default_fog_scale_percent = 100.0
 
 [node name="Button" type="Button" parent="." unique_id=715493901]
 offset_left = 463.0
@@ -36,9 +35,7 @@ metadata/_edit_use_anchors_ = true
 [node name="Label" type="Label" parent="." unique_id=1773166226]
 offset_right = 1150.0
 offset_bottom = 225.0
-text = "Settings-Menu-Godot 
-Open: res://cenes/settings.gd or 
-res://README.md for details "
+text = "Settings-Menu-Godot 3D\nOpen: res://cenes/settings.gd or\nres://README.md for details"
 label_settings = SubResource("LabelSettings_nol18")
 horizontal_alignment = 1
 vertical_alignment = 1
